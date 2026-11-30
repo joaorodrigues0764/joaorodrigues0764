@@ -138,8 +138,12 @@ def build(theme, art_lines, values):
 </style>""")
     out.append(f'<rect width="{width}" height="{height}" rx="15" fill="{c["bg"]}"/>')
 
-    # ---- arte ASCII + clips animados ----
-    defs, texts, cursor_pts = [], [], []
+    # ---- arte ASCII, revelada por "tampas" ----
+    # Cada linha é tapada por um retângulo da cor do fundo que encolhe para a direita, atrás do cursor.
+    # Usa animateTransform (o mesmo tipo de animação do cursor) e não clip-path: o Safari no iOS
+    # ignora os recortes animados e mostrava a imagem toda logo de início.
+    art_right = panel_x - 12  # limite direito da zona da imagem (antes do terminal)
+    texts, covers, cursor_pts = [], [], []
     for i, line in enumerate(art_lines):
         y = PAD + (i + 1) * ART_LH
         content = line.rstrip()
@@ -149,22 +153,27 @@ def build(theme, art_lines, values):
         x1 = x0 + len(content) * ART_CW
         t0 = START_DELAY + i * ROW_TIME
         if content:
-            defs.append(
-                # Largura inicial 0.01 e não 0: o WebKit (Safari / iOS) ignora um recorte de largura 0
-                # e mostraria a linha inteira antes de o cursor lá chegar.
-                f'<clipPath id="c{i}"><rect x="{x0:.1f}" y="{y - ART_LH:.1f}" width="0.01" height="{ART_LH + 1}">'
-                f'<animate attributeName="width" from="0.01" to="{x1 - x0 + 2:.1f}" begin="{t0:.3f}s" '
-                f'dur="{ROW_TIME:.3f}s" fill="freeze"/></rect></clipPath>')
             texts.append(
                 f'<text class="art" x="{x0:.1f}" y="{y - 1.5:.1f}" textLength="{len(content) * ART_CW:.1f}" '
-                f'lengthAdjust="spacingAndGlyphs" clip-path="url(#c{i})">{escape(content)}</text>')
+                f'lengthAdjust="spacingAndGlyphs">{escape(content)}</text>')
+            # A tampa vai de x0-4 até ao fim da zona da imagem (art_right) e é mais alta que a linha:
+            # em ecrãs pequenos o WebKit desenha as letras um pouco maiores do que o pedido.
+            # Encolhe em direção à direita: a borda esquerda acompanha o cursor (x0 -> x1) e, no fim
+            # da linha, a tampa desaparece de vez.
+            w = art_right - (x0 - 4)
+            s_end = (art_right - x1) / w
+            covers.append(
+                f'<g transform="translate({art_right:.1f} 0)"><rect x="{-w:.1f}" y="{y - ART_LH - 2:.1f}" '
+                f'width="{w:.1f}" height="{ART_LH + 6:.1f}" fill="{c["bg"]}">'
+                f'<animateTransform attributeName="transform" type="scale" values="1 1;{s_end:.4f} 1;0 1" '
+                f'keyTimes="0;0.98;1" begin="{t0:.3f}s" dur="{ROW_TIME:.3f}s" fill="freeze"/></rect></g>')
         else:
             x1 = x0
         cursor_pts.append((t0, x0, y - ART_LH / 2))
         cursor_pts.append((t0 + ROW_TIME * 0.98, x1, y - ART_LH / 2))
 
-    out.append("<defs>" + "".join(defs) + "</defs>")
     out.extend(texts)
+    out.extend(covers)
 
     # ---- terminal "cargo run" ----
     ph = height - 2 * PAD
@@ -182,14 +191,17 @@ def build(theme, art_lines, values):
     n = len(COMMAND)
     cmd_x = text_x + 2 * INFO_CW
     t_start, t_type = 0.3, 1.1
-    vals = ";".join(f"{max(k * INFO_CW, 0.01):.2f}" for k in range(n + 1))  # 0.01 e não 0 (WebKit)
+    # tampa da cor do terminal que encolhe para a direita, uma letra de cada vez (mesma técnica da arte)
+    cw_cmd = n * INFO_CW + 8
+    vals = ";".join(f"{(cw_cmd - k * INFO_CW) / cw_cmd if k < n else 0:.4f} 1" for k in range(n + 1))
     keys = ";".join(f"{k / n:.4f}" for k in range(n + 1))
-    out.append(f'<clipPath id="cmdclip"><rect x="{cmd_x:.1f}" y="{y - INFO_LH:.1f}" width="0.01" height="{INFO_LH + 6}">'
-               f'<animate attributeName="width" values="{vals}" keyTimes="{keys}" calcMode="discrete" '
-               f'begin="{t_start}s" dur="{t_type}s" fill="freeze"/></rect></clipPath>')
     out.append(f'<text class="cmd" x="{text_x:.1f}" y="{y:.1f}"><tspan class="g">❯</tspan></text>')
-    out.append(f'<text class="cmd" x="{cmd_x:.1f}" y="{y:.1f}" clip-path="url(#cmdclip)">'
+    out.append(f'<text class="cmd" x="{cmd_x:.1f}" y="{y:.1f}">'
                f'<tspan class="w">{escape(COMMAND.split(" ")[0])}</tspan> {escape(" ".join(COMMAND.split(" ")[1:]))}</text>')
+    out.append(f'<g transform="translate({cmd_x + cw_cmd - 1:.1f} 0)"><rect x="{-cw_cmd:.1f}" y="{y - INFO_LH * 0.8:.1f}" '
+               f'width="{cw_cmd:.1f}" height="{INFO_LH:.1f}" fill="{TERM["bg"]}">'
+               f'<animateTransform attributeName="transform" type="scale" values="{vals}" keyTimes="{keys}" '
+               f'calcMode="discrete" begin="{t_start}s" dur="{t_type}s" fill="freeze"/></rect></g>')
 
     def line(svg_inner, d):
         out.append(f'<text class="info" x="{text_x:.1f}" y="{y:.1f}" style="animation-delay:{d:.2f}s">{svg_inner}</text>')
