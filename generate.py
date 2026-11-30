@@ -150,8 +150,10 @@ def build(theme, art_lines, values):
         t0 = START_DELAY + i * ROW_TIME
         if content:
             defs.append(
-                f'<clipPath id="c{i}"><rect x="{x0:.1f}" y="{y - ART_LH:.1f}" width="0" height="{ART_LH + 1}">'
-                f'<animate attributeName="width" from="0" to="{x1 - x0 + 2:.1f}" begin="{t0:.3f}s" '
+                # Largura inicial 0.01 e não 0: o WebKit (Safari / iOS) ignora um recorte de largura 0
+                # e mostraria a linha inteira antes de o cursor lá chegar.
+                f'<clipPath id="c{i}"><rect x="{x0:.1f}" y="{y - ART_LH:.1f}" width="0.01" height="{ART_LH + 1}">'
+                f'<animate attributeName="width" from="0.01" to="{x1 - x0 + 2:.1f}" begin="{t0:.3f}s" '
                 f'dur="{ROW_TIME:.3f}s" fill="freeze"/></rect></clipPath>')
             texts.append(
                 f'<text class="art" x="{x0:.1f}" y="{y - 1.5:.1f}" textLength="{len(content) * ART_CW:.1f}" '
@@ -180,9 +182,9 @@ def build(theme, art_lines, values):
     n = len(COMMAND)
     cmd_x = text_x + 2 * INFO_CW
     t_start, t_type = 0.3, 1.1
-    vals = ";".join(f"{k * INFO_CW:.1f}" for k in range(n + 1))
+    vals = ";".join(f"{max(k * INFO_CW, 0.01):.2f}" for k in range(n + 1))  # 0.01 e não 0 (WebKit)
     keys = ";".join(f"{k / n:.4f}" for k in range(n + 1))
-    out.append(f'<clipPath id="cmdclip"><rect x="{cmd_x:.1f}" y="{y - INFO_LH:.1f}" width="0" height="{INFO_LH + 6}">'
+    out.append(f'<clipPath id="cmdclip"><rect x="{cmd_x:.1f}" y="{y - INFO_LH:.1f}" width="0.01" height="{INFO_LH + 6}">'
                f'<animate attributeName="width" values="{vals}" keyTimes="{keys}" calcMode="discrete" '
                f'begin="{t_start}s" dur="{t_type}s" fill="freeze"/></rect></clipPath>')
     out.append(f'<text class="cmd" x="{text_x:.1f}" y="{y:.1f}"><tspan class="g">❯</tspan></text>')
