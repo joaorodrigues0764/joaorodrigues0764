@@ -275,11 +275,69 @@ def build_button(label, icon):
             f'lengthAdjust="spacingAndGlyphs">{escape(label)}</text></svg>')
 
 
+# ===================== STREAK (dias seguidos com contribuições) =====================
+STREAK_GREEN = "#39D353"
+
+
+def contribution_days():
+    """Lista [(data 'AAAA-MM-DD', nº de contribuições)] do último ano, via GraphQL. None se falhar."""
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        return None
+    query = ('query($login:String!){user(login:$login){contributionsCollection{contributionCalendar'
+             '{weeks{contributionDays{date contributionCount}}}}}}')
+    req = urllib.request.Request(
+        "https://api.github.com/graphql",
+        data=json.dumps({"query": query, "variables": {"login": USERNAME}}).encode(),
+        headers={"Authorization": f"Bearer {token}", "User-Agent": "profile-readme-generator"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            weeks = json.load(r)["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
+        return [(d["date"], d["contributionCount"]) for w in weeks for d in w["contributionDays"]]
+    except Exception as e:  # nunca falha o build por causa do streak
+        print("aviso: não foi possível obter o streak:", e)
+        return None
+
+
+def current_streak(days):
+    """Dias seguidos com pelo menos uma contribuição, a contar de hoje para trás.
+    Se hoje ainda não houver contribuições, a sequência conta a partir de ontem (como o GitHub)."""
+    days = sorted(days)
+    if days and days[-1][1] == 0:
+        days = days[:-1]
+    n = 0
+    for _, count in reversed(days):
+        if count == 0:
+            break
+        n += 1
+    return n
+
+
+def build_streak(n):
+    """Chama em contorno verde + 'N days', para pôr à direita do '❯ cat .secret'."""
+    label = f"{n} day" + ("" if n == 1 else "s") if n is not None else "streak"
+    cw, h = 9.0, 28
+    w = int(4 + 22 + 8 + len(label) * cw + 4)
+    flame = ('<path d="M12 1.5C13.6 5.2 18.5 7.6 18.5 13.6A6.5 6.5 0 0 1 5.5 13.6C5.5 10.4 7.2 8.3 8.8 6.8'
+             'C8.9 9.3 9.9 10.9 11.4 11.4C10.9 7.9 11 4.6 12 1.5Z" fill="none" '
+             f'stroke="{STREAK_GREEN}" stroke-width="1.8" stroke-linejoin="round"/>'
+             '<path d="M12 12.6C13.3 14 14.6 15.3 14.6 17A2.6 2.6 0 0 1 9.4 17C9.4 15.4 10.7 14.1 12 12.6Z" '
+             f'fill="{STREAK_GREEN}"/>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" font-family="{FONT}">'
+            f'<g transform="translate(4 2)">{flame}</g>'
+            f'<text x="34" y="19.5" font-size="15" fill="{STREAK_GREEN}" textLength="{len(label) * cw:.1f}" '
+            f'lengthAdjust="spacingAndGlyphs">{escape(label)}</text></svg>')
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
+    days = contribution_days()
+    streak = current_streak(days) if days else None
+    print("streak:", streak)
     for name, svg in [("btn_linkedin", build_button(BUTTON_LABELS[0], ICON_IN)),
                       ("btn_email", build_button(BUTTON_LABELS[1], ICON_MAIL)),
-                      ("btn_resume", build_button(BUTTON_LABELS[2], ICON_CV))]:
+                      ("btn_resume", build_button(BUTTON_LABELS[2], ICON_CV)),
+                      ("streak", build_streak(streak))]:
         with open(os.path.join(here, f"{name}.svg"), "w", encoding="utf-8") as f:
             f.write(svg)
     with open(os.path.join(here, "ascii.txt"), encoding="utf-8") as f:
