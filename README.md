@@ -12,6 +12,8 @@
   <a href="https://github.com/joaorodrigues0764/joaorodrigues0764/blob/main/Joao_Rodrigues_CV.pdf"><img src="https://raw.githubusercontent.com/joaorodrigues0764/joaorodrigues0764/output/btn_resume.svg?v=12" alt="CV (PDF)" height="44"></a>
 </p>
 
+<img align="right" src="https://raw.githubusercontent.com/joaorodrigues0764/joaorodrigues0764/output/streak.svg" alt="Contribution streak (consecutive days)" height="28">
+
 <details>
 <summary><code>❯ cat .secret</code></summary>
 
