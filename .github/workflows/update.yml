@@ -1,30 +1,43 @@
 name: Update README
 
-# Generates the SVGs and publishes them to the "output" branch, so that
-# automated commits never land on main (and never show up as contributors).
+# 1. Generates the SVGs and force-publishes them to the "output" branch.
+# 2. Once a day, bumps the streak image version in README.md on main, so GitHub's
+#    image cache (camo) fetches the fresh badge. That commit is authored by João
+#    (never by the bot), so it also counts as a daily contribution.
 on:
   schedule:
-    - cron: "17 4 * * *"   # daily
+    # Two runs a day: GitHub often delays scheduled runs by hours, and the second
+    # run guarantees the daily commit still lands on the same (UTC) day.
+    - cron: "23 9 * * *"
+    - cron: "47 17 * * *"
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["generate.py", "ascii.txt", ".github/workflows/update.yml", "README.md"]
+    paths: ["generate.py", "ascii.txt", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
+
+concurrency:
+  group: update-readme
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Generate SVGs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STREAK_TOKEN: ${{ secrets.STREAK_TOKEN }}   # optional PAT: also counts private contributions
           USERNAME: ${{ github.repository_owner }}
+          COUNT_TODAY: "1"                            # today's README commit below counts as a contribution
         run: python generate.py
       - name: Publish to output branch
         run: |
@@ -35,3 +48,21 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add . && git commit -q -m "Update profile SVGs"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" output
+      - name: Daily README update on main
+        run: |
+          today=$(date -u +%Y-%m-%d)
+          version="${today}-$(cat streak.txt)"
+          sed -i -E "s#(output/streak\.svg)(\?v=[^\"]*)?\"#\1?v=${version}\"#" README.md
+          if git diff --quiet README.md; then
+            echo "README already up to date for ${version}"; exit 0
+          fi
+          git config user.name "João Rodrigues"
+          git config user.email "joao.sousa.rodrigues@tecnico.ulisboa.pt"
+          git add README.md
+          git commit -q -m "Update contribution streak (${today})"
+          for i in 1 2 3 4; do
+            git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+            git pull -q --rebase origin main
+          done
+          exit 1

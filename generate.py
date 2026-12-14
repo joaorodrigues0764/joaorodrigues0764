@@ -13,7 +13,7 @@ as estatísticas do GitHub são preenchidas automaticamente.
 import json
 import os
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timezone
 from html import escape
 
 # ============================== CONFIG ==============================
@@ -280,8 +280,10 @@ STREAK_GREEN = "#39D353"
 
 
 def contribution_days():
-    """Lista [(data 'AAAA-MM-DD', nº de contribuições)] do último ano, via GraphQL. None se falhar."""
-    token = os.environ.get("GITHUB_TOKEN")
+    """Lista [(data 'AAAA-MM-DD', nº de contribuições)] do último ano, via GraphQL. None se falhar.
+    Usa STREAK_TOKEN (PAT pessoal, opcional) se existir: com ele também contam as contribuições
+    em repositórios privados; o GITHUB_TOKEN do Actions só vê as públicas."""
+    token = os.environ.get("STREAK_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not token:
         return None
     query = ('query($login:String!){user(login:$login){contributionsCollection{contributionCalendar'
@@ -301,8 +303,16 @@ def contribution_days():
 
 def current_streak(days):
     """Dias seguidos com pelo menos uma contribuição, a contar de hoje para trás.
-    Se hoje ainda não houver contribuições, a sequência conta a partir de ontem (como o GitHub)."""
-    days = sorted(days)
+    Se hoje ainda não houver contribuições, a sequência conta a partir de ontem (como o GitHub).
+    Com COUNT_TODAY=1 (o workflow vai fazer o commit diário do README), hoje conta como
+    contribuído mesmo que o calendário do GitHub ainda não o mostre."""
+    today = datetime.now(timezone.utc).date().isoformat()
+    days = sorted(d for d in days if d[0] <= today)
+    if os.environ.get("COUNT_TODAY") == "1":
+        if days and days[-1][0] == today:
+            days[-1] = (today, max(days[-1][1], 1))
+        else:
+            days.append((today, 1))
     if days and days[-1][1] == 0:
         days = days[:-1]
     n = 0
@@ -334,6 +344,8 @@ def main():
     days = contribution_days()
     streak = current_streak(days) if days else None
     print("streak:", streak)
+    with open(os.path.join(here, "streak.txt"), "w", encoding="utf-8") as f:  # lido pelo workflow
+        f.write("" if streak is None else str(streak))
     for name, svg in [("btn_linkedin", build_button(BUTTON_LABELS[0], ICON_IN)),
                       ("btn_email", build_button(BUTTON_LABELS[1], ICON_MAIL)),
                       ("btn_resume", build_button(BUTTON_LABELS[2], ICON_CV)),
